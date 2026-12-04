@@ -1,0 +1,48 @@
+# One command: docker compose up
+# Then open http://localhost:8080 (sample users are listed on the sign-in page; password Demo@123)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: rfi
+      POSTGRES_PASSWORD: rfi
+      POSTGRES_DB: rfi
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rfi -d rfi"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://rfi:rfi@db:5432/rfi
+      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-me-before-hosting}
+      ENABLE_TEST_CLOCK: ${ENABLE_TEST_CLOCK:-true}
+      SEED_ON_START: "true"
+    ports:
+      - "${APP_PORT:-8080}:4000"
+
+  # Automated tests against a separate test database:
+  #   docker compose --profile test run --rm tests
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: test
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgres://rfi:rfi@db:5432/rfi_test
+
+volumes:
+  dbdata:
